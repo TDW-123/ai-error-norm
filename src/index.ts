@@ -30,6 +30,6 @@ export function normalizeAIError(
 }
 
 export {
-  anthropicNormalizer, bedrockNormalizer, createDefaultProviders, geminiNormalizer, openaiNormalizer,
+  anthropicNormalizer, bedrockNormalizer, createDefaultProviders, deepseekNormalizer, geminiNormalizer, openaiNormalizer,
 } from './providers/registry.js';
 export type { AIErrorCategory, NormalizedAIError, ProviderNormalizer, RawErrorInput } from './providers/types.js';

@@ -37,3 +37,42 @@ test('normalizes OpenAI, Anthropic, Gemini, and Bedrock errors uniformly', () =>
   assert.equal(bed.category, 'permission');
   assert.equal(bed.retryable, false);
 });
+
+test('detects DeepSeek balance errors before the OpenAI-compatible shape', () => {
+  const body = { error: { type: 'unknown', message: 'Insufficient Balance', param: null, code: 'invalid_request_error' } };
+  const err = normalizeAIError({ status: 402, body });
+  assert.equal(err.provider, 'deepseek');
+  assert.equal(err.category, 'quota_exceeded');
+  assert.equal(err.retryable, false);
+  assert.equal(err.code, 'invalid_request_error');
+  assert.equal(err.message, 'Insufficient Balance');
+  assert.equal(err.raw, body);
+  assert.match(err.suggestedAction, /top up/i);
+});
+
+test('distinguishes DeepSeek rate limits from exhausted credits', () => {
+  const options = { provider: 'deepseek' };
+  const limited = normalizeAIError({
+    status: 429, headers: { 'Retry-After': '2' },
+    body: { error: { message: 'Rate limit reached', type: 'requests' } },
+  }, options);
+  assert.equal(limited.provider, 'deepseek');
+  assert.equal(limited.category, 'rate_limit');
+  assert.equal(limited.retryable, true);
+  assert.equal(limited.retryAfterMs, 2000);
+
+  for (const input of [{ status: 402 }, { code: 'insufficient_balance' }, { status: 429, code: 'insufficient_quota' }]) {
+    const err = normalizeAIError(input, options);
+    assert.equal(err.category, 'quota_exceeded');
+    assert.equal(err.retryable, false);
+  }
+});
+
+test('keeps ambiguous compatible errors with OpenAI unless DeepSeek is identified', () => {
+  const body = { error: { type: 'invalid_request_error', code: 'context_length_exceeded' } };
+  const input = { body, headers: { 'x-ds-trace': '123' } };
+  assert.equal(normalizeAIError(input).provider, 'openai');
+  const err = normalizeAIError({ body: { ...body, provider: 'deepseek' } });
+  assert.equal(err.provider, 'deepseek');
+  assert.equal(err.category, 'context_overflow');
+});
