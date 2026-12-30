@@ -37,6 +37,26 @@ const err = normalizeAIError({
 // { provider: 'anthropic', category: 'rate_limit', retryable: true, retryAfterMs: 3000, ... }
 ```
 
+## Retry timing
+
+```ts
+import { computeRetryDelayMs, normalizeAIError } from 'ai-error-norm';
+
+const error = normalizeAIError({ status: 429, headers: { 'Retry-After': '3' } });
+const delay = computeRetryDelayMs(error, 0); // 3000 ms, not an actual retry
+```
+
+The first retry is attempt `0`. The helper samples a whole number of milliseconds
+from zero up to (but not including) `min(maxDelayMs, baseDelayMs * 2 ** attempt)`.
+The defaults are 30,000 ms and 1,000 ms respectively. The provider's
+`retryAfterMs` is a lower bound, even if it exceeds the local cap.
+
+A non-retryable error returns `undefined`, distinct from a delay of zero.
+The helper never sleeps or sends requests. You decide whether an operation is
+safe to retry and when to stop. Use the third argument to set positive integer
+delays or inject a deterministic `random` function returning a value in
+`[0, 1)` for tests. Invalid attempts, delays or random values throw `RangeError`.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to add a provider normalizer in `src/providers/`.
@@ -53,7 +73,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) to add a provider normalizer in `src/prov
 8. Add `vertex-ai` error normalizer
 9. Add `openrouter` error normalizer
 10. Add `fireworks` error normalizer
-11. Add exponential backoff helper (`computeRetryDelayMs()`)
+11. [x] Add exponential backoff helper (`computeRetryDelayMs()`)
 12. Add `anthropic-ratelimit-tokens-reset` header parser
 13. Add `openai` `x-ratelimit-reset-tokens` header parser
 14. Add `isAIErrorCategory()` type guard helpers
